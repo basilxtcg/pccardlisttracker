@@ -1,4 +1,4 @@
-name: Update One Piece prices
+name: Update prices
 
 on:
   schedule:
@@ -16,7 +16,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: node scripts/update-onepiece.mjs
+      - name: Get One Piece and graded prices
+        run: node scripts/update-onepiece.mjs
+        env:
+          POKEINVEST_KEY: ${{ secrets.POKEINVEST_KEY }}
       - name: Save new prices
         run: |
           git config user.name "price-bot"
