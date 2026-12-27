@@ -1,0 +1,26 @@
+{
+  "note": "Graded cards the daily job tracks. 'pi' is the card's PokeInvest ID (find it with https://www.pokeinvest.io/api/search?q=card+name+set+number). Each card is tracked at every grade listed in 'grades'.",
+  "grades": ["PSA 10"],
+  "cards": [
+    {"pi": "pi_74444", "name": "Mega Charizard X ex", "number": "125", "set": "Phantasmal Flames", "img": "https://assets.tcgdex.net/en/me/me02/125/low.webp"},
+    {"pi": "pi_70197", "name": "Zekrom ex (Black White Rare)", "number": "172", "set": "Black Bolt", "url": "https://www.pokeinvest.io/card/black-bolt/zekrom-ex-172", "img": "https://assets.tcgdex.net/en/sv/sv10.5b/172/low.webp"},
+    {"pi": "pi_70416", "name": "Reshiram ex (Black White Rare)", "number": "173", "set": "White Flare", "img": "https://assets.tcgdex.net/en/sv/sv10.5w/173/low.webp"},
+    {"pi": "pi_11973", "name": "Rayquaza VMAX (alt art)", "number": "218", "set": "Evolving Skies", "url": "https://www.pokeinvest.io/card/evolving-skies/rayquaza-vmax-218", "img": "https://assets.tcgdex.net/en/swsh/swsh7/218/low.webp"},
+    {"pi": "pi_11969", "name": "Rayquaza V (alt art)", "number": "194", "set": "Evolving Skies", "url": "https://www.pokeinvest.io/card/evolving-skies/rayquaza-v-194", "img": "https://assets.tcgdex.net/en/swsh/swsh7/194/low.webp"},
+    {"pi": "pi_40555", "name": "Groudon", "number": "199", "set": "Paradox Rift", "img": "https://assets.tcgdex.net/en/sv/sv04/199/low.webp"},
+    {"pi": "pi_100348", "name": "Kyogre (Pokémon Center stamp)", "number": "117", "set": "Mega Evolution Promos"},
+    {"pi": "pi_46429", "name": "Lugia V (alt art)", "number": "186", "set": "Silver Tempest", "img": "https://assets.tcgdex.net/en/swsh/swsh12/186/low.webp"},
+    {"pi": "pi_36769", "name": "Giratina V (alt art)", "number": "186", "set": "Lost Origin", "img": "https://assets.tcgdex.net/en/swsh/swsh11/186/low.webp"},
+    {"pi": "pi_26999", "name": "Detective Pikachu (Japanese)", "number": "098/SV-P", "set": "Japanese Promo", "url": "https://www.pokeinvest.io/card/japanese-promo/detective-pikachu-98sv-p"},
+    {"pi": "pi_53996", "name": "Leafeon ex", "number": "144", "set": "Prismatic Evolutions", "url": "https://www.pokeinvest.io/card/prismatic-evolutions/leafeon-ex-144", "img": "https://assets.tcgdex.net/en/sv/sv08.5/144/low.webp"},
+    {"pi": "pi_53956", "name": "Flareon ex", "number": "146", "set": "Prismatic Evolutions", "url": "https://www.pokeinvest.io/card/prismatic-evolutions/flareon-ex-146", "img": "https://assets.tcgdex.net/en/sv/sv08.5/146/low.webp"},
+    {"pi": "pi_54064", "name": "Vaporeon ex", "number": "149", "set": "Prismatic Evolutions", "url": "https://www.pokeinvest.io/card/prismatic-evolutions/vaporeon-ex-149", "img": "https://assets.tcgdex.net/en/sv/sv08.5/149/low.webp"},
+    {"pi": "pi_53962", "name": "Glaceon ex", "number": "150", "set": "Prismatic Evolutions", "url": "https://www.pokeinvest.io/card/prismatic-evolutions/glaceon-ex-150", "img": "https://assets.tcgdex.net/en/sv/sv08.5/150/low.webp"},
+    {"pi": "pi_53985", "name": "Jolteon ex", "number": "153", "set": "Prismatic Evolutions", "url": "https://www.pokeinvest.io/card/prismatic-evolutions/jolteon-ex-153", "img": "https://assets.tcgdex.net/en/sv/sv08.5/153/low.webp"},
+    {"pi": "pi_53949", "name": "Espeon ex", "number": "155", "set": "Prismatic Evolutions", "url": "https://www.pokeinvest.io/card/prismatic-evolutions/espeon-ex-155", "img": "https://assets.tcgdex.net/en/sv/sv08.5/155/low.webp"},
+    {"pi": "pi_54047", "name": "Sylveon ex", "number": "156", "set": "Prismatic Evolutions", "url": "https://www.pokeinvest.io/card/prismatic-evolutions/sylveon-ex-156", "img": "https://assets.tcgdex.net/en/sv/sv08.5/156/low.webp"},
+    {"pi": "pi_54062", "name": "Umbreon ex", "number": "161", "set": "Prismatic Evolutions", "url": "https://www.pokeinvest.io/card/prismatic-evolutions/umbreon-ex-161", "img": "https://assets.tcgdex.net/en/sv/sv08.5/161/low.webp"},
+    {"pi": "pi_12081", "name": "Umbreon VMAX (Moonbreon)", "number": "215", "set": "Evolving Skies", "url": "https://www.pokeinvest.io/card/evolving-skies/umbreon-vmax-215", "img": "https://assets.tcgdex.net/en/swsh/swsh7/215/low.webp"},
+    {"pi": "pi_40254", "name": "Mew ex (Bubble Mew)", "number": "232", "set": "Paldean Fates", "url": "https://www.pokeinvest.io/card/paldean-fates/mew-ex-232", "img": "https://assets.tcgdex.net/en/sv/sv04.5/232/low.webp"}
+  ]
+}

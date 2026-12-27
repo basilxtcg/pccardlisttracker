@@ -136,4 +136,14 @@ export async function run({ today = new Date().toISOString().slice(0, 10) } = {}
   return true;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) run().catch(e => { console.error(e); process.exit(1); });
+if (import.meta.url === `file://${process.argv[1]}`) {
+  let failed = false;
+  await run().catch(e => { console.error(e); failed = true; });
+  // Graded prices run right after, and get staged here so the workflow's "Save new prices" step commits them too.
+  try {
+    const { run: runGraded } = await import("./update-graded.mjs");
+    await runGraded();
+    spawnSync("git", ["add", "data/graded.json"], { stdio: "inherit" });
+  } catch (e) { console.warn("Graded prices skipped:", e.message); }
+  if (failed) process.exit(1);
+}

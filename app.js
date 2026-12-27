@@ -10,13 +10,18 @@ const REFRESH_MS = 6 * 3600e3;
 
 const keyOf = c => [c.name, c.num, c.tot, c.hint].join("|");
 let cards = load("cw.cards", null);
-if (!cards) {
-  cards = window.STARTER_CARDS.map(([name, num, tot, hint, old]) => ({ name, num, tot, hint, old: !!old }));
-  save("cw.cards", cards);
-}
 let res = load("cw.res", {});      // key -> {src, id} or {fail:true}
 let last = load("cw.last", {});    // key -> latest price info
 let hist = load("cw.hist", {});    // key -> [[sourceDate, price], ...]
+// A new starter list (new STARTER_VERSION) replaces the saved list on every device,
+// keeping prices and history for any card that's on both lists.
+if (!cards || load("cw.cardsVersion", 1) !== (window.STARTER_VERSION || 1)) {
+  cards = window.STARTER_CARDS.map(([name, num, tot, hint, old]) => ({ name, num, tot, hint, old: !!old }));
+  const keep = new Set(cards.map(c => [c.name, c.num, c.tot, c.hint].join("|")));
+  for (const store of [res, last, hist]) for (const k of Object.keys(store)) if (!keep.has(k)) delete store[k];
+  save("cw.cards", cards); save("cw.cardsVersion", window.STARTER_VERSION || 1);
+  save("cw.res", res); save("cw.last", last); save("cw.hist", hist);
+}
 let settings = Object.assign({ cur: "CAD", cad: 1.38, autoRate: true, rateDate: "" }, load("cw.settings", {}));
 let filter = "all", sort = "score", query = "";
 let busy = false;
@@ -49,19 +54,50 @@ function fromTcgdex(d) {
   const v = pick ? tp[pick] : {};
   const holo = /holo/.test(pick || "") && cmRaw["avg1-holo"] > 0;
   const sfx = holo ? "-holo" : "";
+  let cm = { avg1: cmRaw["avg1" + sfx] || 0, avg7: cmRaw["avg7" + sfx] || 0, avg30: cmRaw["avg30" + sfx] || 0 };
+  let market = v?.marketPrice || 0, low = v?.lowPrice || 0, cmOnly = false;
+  // No TCGplayer price (some Galarian Gallery cards): use Cardmarket's price, converted from euros
+  if (!market && !low && (cmRaw["trend" + sfx] || cm.avg1)) { market = (cmRaw["trend" + sfx] || cm.avg1) * (settings.eurUsd || 1.08); cmOnly = true; }
+  // Cardmarket sometimes lists a different printing: ignore its trend if it's nowhere near the price
+  if (!cmOnly && market > 0 && cm.avg30 > 0 && (cm.avg30 * 1.08 / market > 4 || cm.avg30 * 1.08 / market < 0.25)) cm = {};
   return {
     src: "tcgdex", id: d.id, name: d.name, setName: d.set?.name, num: d.localId,
     img: d.image ? d.image + "/low.webp" : "",
-    market: v?.marketPrice || 0, low: v?.lowPrice || 0,
-    cm: { avg1: cmRaw["avg1" + sfx] || 0, avg7: cmRaw["avg7" + sfx] || 0, avg30: cmRaw["avg30" + sfx] || 0 },
+    market, low, cmOnly, cm,
     updated: tp.updated || cmRaw.updated || null,
   };
 }
+// TCGdex's set list, cached for a week, so a card can be looked up straight by set + number
+const SET_ALIASES = { "scarletvioletblackstarpromos": "svp", "megaevolutionblackstarpromos": "mep", "swshblackstarpromos": "swshp", "smblackstarpromos": "smp", "xyblackstarpromos": "xyp", "bwblackstarpromos": "bwp" };
+const normName = s => (s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+let tcgdexSets = null;
+async function getSets() {
+  if (tcgdexSets) return tcgdexSets;
+  const cached = load("cw.tcgdexSets", null);
+  if (cached && Date.now() - cached.t < 7 * 864e5) return (tcgdexSets = cached.sets);
+  const sets = (await getJSON(`${TCGDEX}/sets`)).map(s => ({ id: s.id, n: normName(s.name) }));
+  save("cw.tcgdexSets", { t: Date.now(), sets });
+  return (tcgdexSets = sets);
+}
+async function resolveBySet(c) {
+  if (!c.hint) return null;
+  const sets = await getSets().catch(() => []);
+  const h = normName(c.hint);
+  const set = SET_ALIASES[h] ? { id: SET_ALIASES[h] } : sets.find(s => s.n === h) || sets.find(s => s.n.includes(h) || (h.length > 5 && h.includes(s.n) && s.n.length > 5));
+  if (!set) return null;
+  for (const n of [...new Set([c.num, stripZeros(c.num), c.num.padStart(3, "0")])]) {
+    const d = await getJSON(`${TCGDEX}/sets/${encodeURIComponent(set.id)}/${encodeURIComponent(n)}`).catch(() => null);
+    if (d?.id) return fromTcgdex(d);
+  }
+  return null;
+}
 async function resolveTcgdex(c) {
+  const bySet = await resolveBySet(c);
+  if (bySet) return bySet;
   const word = longestWord(c.name);
   let list = [];
   for (const n of [...new Set([stripZeros(c.num), c.num])]) {
-    list = await getJSON(`${TCGDEX}/cards?name=like:${encodeURIComponent(word)}&localId=eq:${encodeURIComponent(n)}`).catch(() => []);
+    list = await getJSON(`${TCGDEX}/cards?name=like:${encodeURIComponent(word)}&localId=${encodeURIComponent(n)}`).catch(() => []);
     if (list.length) break;
   }
   if (!list.length) return null;
@@ -126,7 +162,8 @@ async function refresh(force) {
     const k = keyOf(c);
     try {
       let info = null;
-      if (res[k]?.id) info = await fetchById(res[k]).catch(() => null);
+      // Saved TCGdex matches are reused; old pokemontcg.io matches get another try on TCGdex first
+      if (res[k]?.id && (res[k].src === "tcgdex" || res[k].manual)) info = await fetchById(res[k]).catch(() => null);
       if (!info && !res[k]?.manual) { info = await resolveTcgdex(c); if (!info || !(info.market || info.low)) info = (await resolvePtcg(c)) || info; }
       if (info) { res[k] = { src: info.src, id: info.id, manual: res[k]?.manual }; record(c, info); }
       else res[k] = { fail: true };
@@ -145,13 +182,14 @@ async function updateRate() {
   const today = new Date().toLocaleDateString("en-CA");
   if (!settings.autoRate || settings.rateDate === today) return;
   try {
-    const r = await getJSON("https://api.frankfurter.app/latest?from=USD&to=CAD");
+    const r = await getJSON("https://api.frankfurter.app/latest?from=USD&to=CAD,EUR");
+    if (r?.rates?.EUR > 0) settings.eurUsd = 1 / r.rates.EUR;
     if (r?.rates?.CAD > 0) { settings.cad = r.rates.CAD; settings.rateDate = today; save("cw.settings", settings); $("#cad").value = settings.cad; showRate(); render(); }
   } catch {}
 }
 const showRate = () => { $("#rate").textContent = `1 US$ = ${settings.cad.toFixed(4)} C$${settings.rateDate ? " (updated " + settings.rateDate + ")" : " (set by you)"}`; };
 // ---------- One Piece (prices saved daily into data/onepiece.json by the GitHub job) ----------
-let game = settings.game === "op" ? "op" : "pokemon";
+let game = ["op", "graded"].includes(settings.game) ? settings.game : "pokemon";
 let op = null, opLoaded = false;
 let opHidden = load("cw.opHidden", {});
 let character = "";
@@ -179,17 +217,48 @@ function opRows(now) {
     return { c: { name: c.name, num: c.number, tot: "", hint: c.set, old: false, op: true, character: c.character }, k: "op:" + c.id, info, sc, fail: false };
   });
 }
+// ---------- Graded (PSA 10 prices saved daily into data/graded.json by the GitHub job) ----------
+let gr = null, grLoaded = false;
+let grHidden = load("cw.grHidden", {});
+const shortDate = d => { try { return new Date(d + "T12:00:00").toLocaleDateString("en-CA", { month: "short", day: "numeric" }); } catch { return d; } };
+const grStatus = () => gr?.day ? `Graded prices from ${gr.day} (updates once a day)` : "Graded prices aren't set up yet";
+async function loadGraded() {
+  status("Loading graded prices…", "graded");
+  try { gr = await getJSON("data/graded.json?t=" + Date.now()); } catch { gr = null; }
+  grLoaded = true;
+  status(grStatus(), "graded");
+  if (game === "graded") { render(); notifyLows(); }
+}
+function gradedRows(now) {
+  if (!gr?.cards) return [];
+  return gr.cards.filter(c => !grHidden[c.id]).map(c => {
+    // Price = the most recent sale; falls back to the median of recent sales
+    const price = c.lastSale?.usd || c.median || 0;
+    const info = { name: `${c.name} #${c.number}`, setName: c.set, url: c.url, grade: c.grade, img: c.img || "",
+      price, market: c.median || 0, low: 0, median: c.median, sales: c.sales, windowDays: c.windowDays, lastSale: c.lastSale,
+      cm: c.avg30 > 0 && price > 0 ? { avg1: price, avg7: c.avg7 || 0, avg30: c.avg30 } : {}, updated: gr.updated };
+    const sc = price > 0 ? scoreCard(info, (c.daily || []).filter(x => x[0] !== gr.day), now, v => money(v))
+      : { score: null, label: "No price yet", reasons: [c.checked ? "Not enough sales at this grade yet (needs at least 3)" : "Waiting for the next daily price update"], newLow: false };
+    return { c: { name: c.name, num: c.number, tot: "", hint: c.set, graded: true, grade: c.grade }, k: "gr:" + c.id, info, sc, fail: false };
+  });
+}
 function rows() {
   const now = Date.now();
   if (game === "op") return opRows(now);
+  if (game === "graded") return gradedRows(now);
   return cards.map(c => {
     const k = keyOf(c), info = last[k];
     const sc = scoreCard(info, (hist[k] || []).filter(x => x[0] !== info?.stamp), now, v => money(v));
+    if (info?.cmOnly) sc.reasons.push("Price from Cardmarket (Europe), converted. TCGplayer has no price for this one");
     return { c, k, info, sc, fail: res[k]?.fail };
   });
 }
 function links(c, info) {
   const q = `${info?.name || c.name} ${c.num}`;
+  if (c.graded) {
+    const ebayG = `https://www.ebay.ca/sch/i.html?_nkw=${encodeURIComponent(`${c.name.replace(/\(.*?\)/g, " ")} ${c.num} ${c.hint} ${c.grade}`)}&LH_Sold=1&LH_Complete=1`;
+    return `${info?.url ? `<a href="${esc(info.url)}" target="_blank" rel="noopener">PokeInvest sales</a>` : ""}<a href="${esc(ebayG)}" target="_blank" rel="noopener">eBay sold</a>`;
+  }
   if (c.op) {
     const base = info?.url || `https://www.tcgplayer.com/search/one-piece-card-game/product?q=${encodeURIComponent(q)}`;
     const tcgOp = base + (base.includes("?") ? "&" : "?") + "Condition=Near+Mint";
@@ -225,22 +294,26 @@ function render() {
     const { c, info, sc } = r, cls = sc.score == null ? "none" : sc.score >= 68 ? "good" : sc.score >= 45 ? "fair" : "wait";
     return `<li class="row ${sc.newLow ? "is-low" : ""}">
       <div class="rank">${i + 1}</div>
-      ${info?.img ? `<img src="${esc(info.img)}" alt="" loading="lazy">` : `<div class="noimg"></div>`}
+      ${info?.img ? `<img src="${esc(info.img)}" alt="" loading="lazy">` : c.graded ? `<div class="noimg slab"><span>${esc(c.grade)}</span></div>` : `<div class="noimg"></div>`}
       <div class="body">
         <div class="top"><strong>${esc(info?.name || c.name)}</strong>${sc.newLow ? `<span class="tag low">New low</span>` : ""}</div>
-        <div class="meta">${c.op
+        <div class="meta">${c.graded
+          ? `${esc(info.setName)} · <span class="grade">${esc(c.grade)}</span>${info.sales ? ` · ${esc(info.sales)} sales in ${esc(info.windowDays)} days` : ""}${info.lastSale ? ` · last sold ${esc(shortDate(info.lastSale.date))}` : ""}`
+          : c.op
           ? `${esc(info.setName)} · ${esc(c.num)} · ${esc(info.rarity)}${info.sub && info.sub !== "Normal" ? " · " + esc(info.sub) : ""}`
           : `${esc(info?.setName || c.hint || "Set unknown")} · #${esc(c.num)}${c.tot ? "/" + esc(c.tot) : ""}
           <button class="cond" data-k="${esc(r.k)}" title="Tap to change">${c.old ? "Played OK" : "Near mint"}</button>`}</div>
         <ul class="why">${sc.reasons.slice(0, 3).map(x => `<li>${esc(x)}</li>`).join("")}</ul>
-        <div class="links">${links(c, info)}${!c.op && (r.fail || !info?.price) ? `<button class="fix" data-k="${esc(r.k)}">Fix match</button>` : ""}<button class="rm" data-k="${esc(r.k)}">${armedK === r.k ? (c.op ? "Tap again to hide" : "Tap again to remove") : "Remove"}</button></div>
+        <div class="links">${links(c, info)}${!c.op && !c.graded && (r.fail || !info?.price) ? `<button class="fix" data-k="${esc(r.k)}">Fix match</button>` : ""}<button class="rm" data-k="${esc(r.k)}">${armedK === r.k ? (c.op || c.graded ? "Tap again to hide" : "Tap again to remove") : "Remove"}</button></div>
       </div>
       <div class="side">
         <div class="pill ${cls}">${sc.score ?? "–"}</div>
         <div class="lbl">${esc(sc.label)}</div>
-        <div class="price">${money(info?.price)}${c.old ? "<small>lowest listing</small>" : ""}${other(info?.price)}</div>
+        <div class="price">${money(info?.price)}${c.old ? "<small>lowest listing</small>" : ""}${c.graded && info?.price ? `<small>${info.lastSale ? "last sale" : "median"}${info.lastSale && info.median ? ", median " + money(info.median) : ""}</small>` : other(info?.price)}</div>
       </div></li>`;
-  }).join("") : `<li class="empty">${game === "op"
+  }).join("") : `<li class="empty">${game === "graded"
+      ? (!grLoaded ? "Loading graded prices…" : !gr?.cards ? "No graded prices yet. They show up after you add your free PokeInvest key on GitHub and run the Update prices job (steps in the README)." : "No cards match.")
+      : game === "op"
       ? (!opLoaded ? "Loading One Piece prices…" : !op?.cards ? "One Piece prices aren't set up yet. The README explains the one-time GitHub setup; after that, prices show up here once a day." : "No cards match.")
       : busy ? "Loading prices…" : "Nothing here yet."}</li>`;
 }
@@ -253,9 +326,9 @@ function notifyLows() {
   const b = $("#banner");
   if (fresh.length) {
     b.hidden = false;
-    b.innerHTML = `<strong>${fresh.length} new low${fresh.length > 1 ? "s" : ""}:</strong> ${fresh.slice(0, 4).map(r => esc(r.info.name) + " " + money(r.info.price)).join(", ")}${fresh.length > 4 ? "…" : ""} <button id="seen">Got it</button>`;
+    b.innerHTML = `<strong>${fresh.length} new low${fresh.length > 1 ? "s" : ""}:</strong> ${fresh.slice(0, 4).map(r => esc(r.info.name + (r.c.grade ? " " + r.c.grade : "")) + " " + money(r.info.price)).join(", ")}${fresh.length > 4 ? "…" : ""} <button id="seen">Got it</button>`;
     $("#seen").onclick = () => { fresh.forEach(r => seen[r.k] = r.info.price); save("cw.seenLows", seen); b.hidden = true; };
-    try { if (window.Notification && Notification.permission === "granted") new Notification("New card price lows", { body: fresh.slice(0, 3).map(r => `${r.info.name} ${money(r.info.price)}`).join("\n"), icon: "icon-192.png" }); } catch {}
+    try { if (window.Notification && Notification.permission === "granted") new Notification("New card price lows", { body: fresh.slice(0, 3).map(r => `${r.info.name}${r.c.grade ? " " + r.c.grade : ""} ${money(r.info.price)}`).join("\n"), icon: "icon-192.png" }); } catch {}
   } else b.hidden = true;
 }
 
@@ -277,13 +350,14 @@ async function pick(id) {
 }
 
 // ---------- events ----------
-$("#refresh").onclick = () => game === "op" ? loadOP() : refresh(true);
+$("#refresh").onclick = () => game === "op" ? loadOP() : game === "graded" ? loadGraded() : refresh(true);
 const setGame = g => {
   game = g; settings.game = g; save("cw.settings", settings);
   document.querySelectorAll(".game button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.game === g)));
   document.body.dataset.game = g;
-  $("#title-word").textContent = g === "op" ? "One Piece" : "Pokémon";
-  if (g === "op") { if (!opLoaded) loadOP(); else status(op?.day ? `One Piece prices from ${op.day} (updates once a day)` : "One Piece prices aren't set up yet", "op"); }
+  $("#title-word").textContent = g === "op" ? "One Piece" : g === "graded" ? "Graded" : "Pokémon";
+  if (g === "graded") { if (!grLoaded) loadGraded(); else status(grStatus(), "graded"); }
+  else if (g === "op") { if (!opLoaded) loadOP(); else status(op?.day ? `One Piece prices from ${op.day} (updates once a day)` : "One Piece prices aren't set up yet", "op"); }
   else status(busy ? "Updating prices…" : "Pokémon prices");
   render(); notifyLows();
 };
@@ -297,6 +371,14 @@ document.querySelectorAll(".chip").forEach(b => b.onclick = () => {
 });
 $("#list").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.k?.startsWith("gr:")) {
+    if (b.classList.contains("rm")) {
+      if (armedK === b.dataset.k) { grHidden[b.dataset.k.slice(3)] = 1; save("cw.grHidden", grHidden); armedK = null; notifyLows(); }
+      else armedK = b.dataset.k;
+      render();
+    }
+    return;
+  }
   if (b.dataset.k?.startsWith("op:")) {
     if (b.classList.contains("rm")) {
       if (armedK === b.dataset.k) { opHidden[b.dataset.k.slice(3)] = 1; save("cw.opHidden", opHidden); armedK = null; notifyLows(); }
@@ -337,5 +419,5 @@ $("#notif").onclick = async () => {
 if (window.Notification && Notification.permission === "granted") $("#notif").textContent = "Notifications on";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
-setGame(game); updateRate(); refresh(false); loadOP();
+setGame(game); updateRate(); refresh(false); loadOP(); loadGraded();
 }

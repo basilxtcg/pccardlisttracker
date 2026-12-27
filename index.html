@@ -23,7 +23,10 @@ h1 span{color:var(--acc)}
 .game{display:flex;border:1px solid #474d85;border-radius:10px;overflow:hidden}
 .game button{font:inherit;font-weight:600;min-height:44px;padding:0 14px;border:0;background:none;color:#fff;cursor:pointer}
 .game button[aria-pressed=true]{background:var(--acc);color:#1b1f3b}
-#char{display:none}body[data-game=op] #char{display:block}body[data-game=op] #add,body[data-game=op] .chip[data-f=fix]{display:none}
+#char{display:none}body[data-game=op] #char{display:block}body:not([data-game=pokemon]) #add,body:not([data-game=pokemon]) .chip[data-f=fix]{display:none}
+#attrib{display:none;font-size:13px;color:var(--mute);margin:0 0 10px}body[data-game=graded] #attrib{display:block}#attrib a{color:inherit}
+.grade{font-weight:700;color:var(--ink)}
+.slab{display:grid;place-items:center;border:3px solid var(--line);background:var(--card)}.slab span{font-size:12px;font-weight:800;text-align:center;line-height:1.1}
 .stats{display:flex;gap:18px;max-width:1000px;margin:14px auto 0}
 .stats div{font-size:13px;color:#c9cdf0}.stats b{display:block;font-size:24px;color:#fff;line-height:1.1}
 .btn{font:inherit;font-weight:600;border:0;border-radius:10px;min-height:44px;padding:0 16px;cursor:pointer;background:var(--acc);color:#1b1f3b}
@@ -81,7 +84,7 @@ dialog::backdrop{background:#0009}
 <header>
   <div class="hrow">
     <h1><span id="title-word">Pokémon</span> Buy List</h1>
-    <div class="game" role="group" aria-label="Card game"><button type="button" data-game="pokemon" aria-pressed="true">Pokémon</button><button type="button" data-game="op" aria-pressed="false">One Piece</button></div>
+    <div class="game" role="group" aria-label="Card game"><button type="button" data-game="pokemon" aria-pressed="true">Pokémon</button><button type="button" data-game="op" aria-pressed="false">One Piece</button><button type="button" data-game="graded" aria-pressed="false">Graded</button></div>
     <div style="display:flex;gap:8px"><button class="btn ghost" id="add">Add card</button><button class="btn" id="refresh">Refresh prices</button></div>
   </div>
   <div class="stats"><div><b id="stat-n">0</b>tracked</div><div><b id="stat-good">0</b>good buys</div><div><b id="stat-low">0</b>new lows</div></div>
@@ -101,6 +104,7 @@ dialog::backdrop{background:#0009}
     <button class="chip" data-f="fix" aria-pressed="false">Needs a fix</button>
   </div>
   <p id="status">Starting…</p>
+  <p id="attrib"><a href="https://www.pokeinvest.io" target="_blank" rel="noopener">Prices by PokeInvest</a>, from completed sales. The price shown is the most recent sale.</p>
   <ul id="list"></ul>
 
   <details>
@@ -112,7 +116,8 @@ dialog::backdrop{background:#0009}
     <p>Prices come from TCGplayer in US dollars. CAD prices are converted with the daily exchange rate (from the European Central Bank, through Frankfurter), so treat them as estimates. Data comes through the free TCGdex service, with pokemontcg.io as a backup. Prices refresh about once a day. Near mint cards use the TCGplayer market price. Cards marked "Played OK" use the cheapest listing, since condition doesn't matter for those. Tap the condition tag on any card to switch it.</p>
     <p>The score (0 to 100) mixes three things: how today's price compares with the last 30 days of sales, whether the price is still falling or has levelled off, and where it sits in the price history this app saves each time you open it. A new low gives a big boost. 68 and up is a good time to buy, 45 to 67 is fair, under 45 means wait. It's a rule of thumb, not a guarantee.</p>
     <p>One Piece: the list holds Leaders, Secret Rares, SP, Treasure Rares, and Parallel / Alternate Art / Manga printings for your chosen characters. Prices are TCGplayer market prices (US dollars), saved once a day by the GitHub job, which also builds the price history the score uses. To change the characters, edit data/onepiece-config.json in your GitHub repo. "Remove" hides a One Piece card from your list.</p>
-    <p>eBay doesn't share sold prices with apps like this, so the "eBay sold" link opens eBay's sold listings for that card for a quick manual check, with graded slabs (PSA, BGS, CGC and so on) filtered out. All prices in the app are for raw, ungraded cards.</p>
+    <p>Graded: PSA 10 prices for the cards in data/graded-config.json, from PokeInvest's completed sales (eBay, TCGplayer, Goldin and others). The price is the most recent sale, compared with the median and the price history. A grade only gets a price once it has at least 3 sales. "Remove" hides a graded card.</p>
+    <p>eBay doesn't share sold prices with apps like this, so the "eBay sold" link opens eBay's sold listings for that card for a quick manual check, with graded slabs (PSA, BGS, CGC and so on) filtered out. Prices on the Pokémon and One Piece tabs are for raw, ungraded cards.</p>
   </details>
 </main>
 
